@@ -37,6 +37,7 @@
     "rewards:quote": "node --disable-warning=ExperimentalWarning scout/cli/rewards-quote.ts",
     "recommend": "node --disable-warning=ExperimentalWarning scout/cli/recommend.ts",
     "api:serve": "node --disable-warning=ExperimentalWarning scout/cli/api-serve.ts",
+    "web": "npm run api:serve",
     "scout:demo": "node --disable-warning=ExperimentalWarning scout/cli/scout-demo.ts",
     "bootstrap": "npm run db:migrate && npm run travel:import:all && npm run travel:normalize && npm run graph:topic:build && npm run graph:user:build && npm run truth:resolve",
     "typecheck": "tsc --noEmit -p tsconfig.json",

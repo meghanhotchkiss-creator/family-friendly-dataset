@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scout Travel Graph</title>
+<style>
+  :root {
+    --bg: #fbfaf8; --panel: #fff; --line: #e4e0d9; --ink: #1c1a17;
+    --muted: #6b655c; --accent: #9a5b2e; --accent-soft: #f3e9e0;
+    --ok: #2f6b43; --warn: #8a6a1f;
+    --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #17161a; --panel: #201e23; --line: #332f38; --ink: #ece8e3;
+      --muted: #9b948c; --accent: #d79a6a; --accent-soft: #332a22;
+      --ok: #7bbd90; --warn: #d9b86a;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #17161a; --panel: #201e23; --line: #332f38; --ink: #ece8e3;
+    --muted: #9b948c; --accent: #d79a6a; --accent-soft: #332a22;
+    --ok: #7bbd90; --warn: #d9b86a;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 860px; margin: 0 auto; padding: 0 16px 72px; }
+  header { padding: 40px 0 20px; }
+  h1 { font-size: 1.5rem; margin: 0 0 6px; letter-spacing: -0.01em; }
+  .sub { color: var(--muted); font-size: 0.9rem; margin: 0; }
+  .stats { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 16px 0 0;
+           font-size: 0.8rem; color: var(--muted); }
+  .stats b { color: var(--ink); font-variant-numeric: tabular-nums; font-weight: 600; }
+  .searchbar { position: sticky; top: 0; background: var(--bg); padding: 12px 0 14px; z-index: 5; }
+  input[type=search] {
+    width: 100%; padding: 13px 15px; font-size: 1rem; color: var(--ink);
+    background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+  }
+  input[type=search]:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .hint { font-size: 0.78rem; color: var(--muted); margin: 7px 2px 0; }
+  .group-label {
+    font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.07em;
+    color: var(--muted); margin: 20px 2px 7px;
+  }
+  .hit {
+    display: flex; gap: 12px; align-items: baseline; width: 100%; text-align: left;
+    padding: 11px 13px; margin-bottom: 5px; cursor: pointer; color: inherit; font: inherit;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 9px;
+  }
+  .hit:hover, .hit:focus-visible { border-color: var(--accent); outline: none; }
+  .hit .code {
+    font-family: var(--mono); font-size: 0.78rem; color: var(--accent);
+    background: var(--accent-soft); padding: 2px 7px; border-radius: 5px; flex: none;
+  }
+  .hit .nm { flex: 1; min-width: 0; }
+  .hit .nm span { display: block; font-size: 0.8rem; color: var(--muted); }
+  .panel {
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: 12px; padding: 20px; margin-top: 16px;
+  }
+  .panel h2 { margin: 0 0 3px; font-size: 1.2rem; }
+  .panel .where { color: var(--muted); font-size: 0.88rem; margin: 0 0 16px; }
+  .codes { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 16px; }
+  .codes span {
+    font-family: var(--mono); font-size: 0.76rem; padding: 3px 8px;
+    border: 1px solid var(--line); border-radius: 5px; color: var(--muted);
+  }
+  .codes span b { color: var(--ink); }
+  dl { display: grid; grid-template-columns: auto 1fr; gap: 7px 18px; margin: 0 0 18px; font-size: 0.9rem; }
+  dt { color: var(--muted); }
+  dd { margin: 0; font-variant-numeric: tabular-nums; }
+  h3 { font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.07em;
+       color: var(--muted); margin: 18px 0 8px; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+  th, td { text-align: left; padding: 6px 10px 6px 0; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 500; font-size: 0.76rem; }
+  td { font-variant-numeric: tabular-nums; }
+  .pill { font-size: 0.72rem; padding: 2px 8px; border-radius: 20px;
+          background: var(--accent-soft); color: var(--accent); }
+  .pill.ok { background: transparent; color: var(--ok); border: 1px solid currentColor; }
+  .pill.warn { background: transparent; color: var(--warn); border: 1px solid currentColor; }
+  .msg { color: var(--muted); padding: 22px 2px; font-size: 0.92rem; }
+  .back { background: none; border: 0; color: var(--accent); cursor: pointer;
+          font: inherit; font-size: 0.85rem; padding: 0; margin-bottom: 14px; }
+  footer { margin-top: 36px; padding-top: 16px; border-top: 1px solid var(--line);
+           font-size: 0.74rem; color: var(--muted); }
+  footer p { margin: 0 0 5px; }
+  @media (max-width: 480px) { header { padding-top: 26px; } .panel { padding: 16px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Scout Travel Graph</h1>
+    <p class="sub">Airports, cities and administrative regions from open data.</p>
+    <div class="stats" id="stats"></div>
+  </header>
+
+  <div class="searchbar">
+    <input type="search" id="q" placeholder="Try LHR, Heathrow, Tokyo, Ontario, or Brazil"
+           autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Search the travel graph">
+    <p class="hint" id="hint">Search an airport code or name, a city, a region, or a country.</p>
+  </div>
+
+  <div id="out"></div>
+
+  <footer id="credit"></footer>
+</div>
+
+<script>
+const out = document.getElementById('out');
+const hint = document.getElementById('hint');
+const qbox = document.getElementById('q');
+const fmt = (n) => n === null || n === undefined ? '—' : Number(n).toLocaleString();
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) =>
+  ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+const KIND_LABEL = { airport: 'Airports', city: 'Cities',
+                     admin_region: 'Regions', country: 'Countries' };
+
+async function api(path) {
+  const r = await fetch(path);
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).message || `HTTP ${r.status}`);
+  return r.json();
+}
+
+async function boot() {
+  try {
+    const s = await api('/api/stats');
+    document.getElementById('stats').innerHTML = Object.entries(s.counts)
+      .filter(([, n]) => n > 0)
+      .map(([k, n]) => `<div><b>${fmt(n)}</b> ${esc(k.replace(/([A-Z])/g, ' $1').toLowerCase())}</div>`)
+      .join('');
+    // Attribution comes in two kinds and they must not be merged: a
+    // `notRedistributable` source may be shown to a visitor but not passed on,
+    // and collapsing that into one list is how a licence gets breached.
+    const required = s.attribution?.required ?? [];
+    const restricted = s.attribution?.notRedistributable ?? [];
+    document.getElementById('credit').innerHTML =
+      (required.length ? '<p>Data, and the credit it carries:</p>' +
+        required.map((a) => `<p>${esc(a)}</p>`).join('') : '') +
+      (restricted.length ? '<p style="margin-top:10px">Shown here but not redistributable:</p>' +
+        restricted.map((a) => `<p>${esc(a)}</p>`).join('') : '');
+  } catch (e) {
+    document.getElementById('stats').innerHTML =
+      `<div class="pill warn">graph unavailable: ${esc(e.message)}</div>`;
+  }
+}
+
+let timer, seq = 0;
+qbox.addEventListener('input', () => {
+  clearTimeout(timer);
+  const q = qbox.value.trim();
+  if (!q) { out.innerHTML = ''; hint.textContent = 'Search an airport code or name, a city, a region, or a country.'; return; }
+  timer = setTimeout(() => runSearch(q), 180);
+});
+
+async function runSearch(q) {
+  const mine = ++seq;
+  try {
+    const r = await api(`/api/search?q=${encodeURIComponent(q)}&limit=40`);
+    if (mine !== seq) return;            // a later keystroke already won
+    const total = Object.values(r.counts).reduce((a, b) => a + b, 0);
+    hint.textContent = total === 0
+      ? 'Nothing matched.'
+      : `${fmt(total)} match${total === 1 ? '' : 'es'}${r.truncated ? ', showing the first 40' : ''}.`;
+    if (total === 0) { out.innerHTML = '<p class="msg">No airport, city, region or country matches that.</p>'; return; }
+    out.innerHTML = Object.keys(KIND_LABEL).map((kind) => {
+      const hits = r.hits.filter((h) => h.kind === kind);
+      if (!hits.length) return '';
+      return `<div class="group-label">${KIND_LABEL[kind]} (${fmt(r.counts[kind])})</div>` +
+        hits.map((h) => `<button class="hit" data-kind="${h.kind}" data-code="${esc(h.code ?? '')}">
+            ${h.code ? `<span class="code">${esc(h.code)}</span>` : ''}
+            <span class="nm">${esc(h.name)}<span>${esc(h.context)}</span></span>
+          </button>`).join('');
+    }).join('');
+  } catch (e) {
+    if (mine === seq) out.innerHTML = `<p class="msg">Search failed: ${esc(e.message)}</p>`;
+  }
+}
+
+out.addEventListener('click', (ev) => {
+  const el = ev.target.closest('.hit');
+  if (!el || !el.dataset.code) return;
+  if (el.dataset.kind === 'airport') showAirport(el.dataset.code);
+  else if (el.dataset.kind === 'country') showCountry(el.dataset.code);
+});
+
+const backBtn = '<button class="back" onclick="history.back()">&larr; back to results</button>';
+
+async function showAirport(code) {
+  out.innerHTML = '<p class="msg">Loading…</p>';
+  try {
+    const a = await api(`/api/airport?code=${encodeURIComponent(code)}`);
+    const codes = [['IATA', a.iata], ['ICAO', a.icao], ['ident', a.ident]]
+      .filter(([, v]) => v).map(([k, v]) => `<span>${k} <b>${esc(v)}</b></span>`).join('');
+    const runways = a.runways.length ? `<h3>Runways (${a.runways.length})</h3>
+      <table><tr><th>Ends</th><th>Length ft</th><th>Width</th><th>Surface</th><th></th></tr>
+      ${a.runways.map((r) => `<tr>
+        <td>${esc([r.le_ident, r.he_ident].filter(Boolean).join('/') || '—')}</td>
+        <td>${fmt(r.length_ft)}</td><td>${fmt(r.width_ft)}</td><td>${esc(r.surface || '—')}</td>
+        <td>${r.closed ? '<span class="pill warn">closed</span>' : r.lighted ? '<span class="pill ok">lit</span>' : ''}</td>
+      </tr>`).join('')}</table>` : '';
+    const freqs = a.frequencies.length ? `<h3>Frequencies (${a.frequencies.length})</h3>
+      <table><tr><th>Type</th><th>Description</th><th>MHz</th></tr>
+      ${a.frequencies.map((f) => `<tr><td>${esc(f.type || '—')}</td>
+        <td>${esc(f.description || '—')}</td><td>${f.mhz ?? '—'}</td></tr>`).join('')}</table>` : '';
+    const navs = a.navaids.length ? `<h3>Navaids (${a.navaids.length})</h3>
+      <table><tr><th>Ident</th><th>Name</th><th>Type</th><th>kHz</th></tr>
+      ${a.navaids.map((n) => `<tr><td>${esc(n.ident)}</td><td>${esc(n.name)}</td>
+        <td>${esc(n.type || '—')}</td><td>${fmt(n.khz)}</td></tr>`).join('')}</table>` : '';
+    out.innerHTML = `${backBtn}<div class="panel">
+      <h2>${esc(a.name)}</h2>
+      <p class="where">${esc([a.city, a.adminRegion?.name, a.country?.name].filter(Boolean).join(', '))}</p>
+      <div class="codes">${codes}
+        ${a.type ? `<span>${esc(a.type.replace(/_/g, ' '))}</span>` : ''}
+        ${a.scheduledService ? '<span class="pill ok">scheduled service</span>' : ''}
+      </div>
+      <dl>
+        <dt>Coordinates</dt><dd>${a.lat?.toFixed(5) ?? '—'}, ${a.lon?.toFixed(5) ?? '—'}</dd>
+        <dt>Elevation</dt><dd>${fmt(a.elevationFt)} ft</dd>
+        <dt>Longest runway</dt><dd>${a.longestRunwayFt ? fmt(a.longestRunwayFt) + ' ft' : 'not recorded'}</dd>
+        <dt>Travel region</dt><dd>${esc(a.country?.regionCode ?? '—')}</dd>
+      </dl>
+      ${runways}${freqs}${navs}
+      ${a.links.wikipedia ? `<h3>Links</h3><p><a href="${esc(a.links.wikipedia)}" rel="noopener noreferrer" target="_blank">Wikipedia</a>${a.links.home ? ` &middot; <a href="${esc(a.links.home)}" rel="noopener noreferrer" target="_blank">Official site</a>` : ''}</p>` : ''}
+    </div>`;
+  } catch (e) { out.innerHTML = `${backBtn}<p class="msg">${esc(e.message)}</p>`; }
+}
+
+async function showCountry(iso) {
+  out.innerHTML = '<p class="msg">Loading…</p>';
+  try {
+    const c = await api(`/api/country?iso=${encodeURIComponent(iso)}`);
+    out.innerHTML = `${backBtn}<div class="panel">
+      <h2>${esc(c.name)}</h2>
+      <p class="where">${esc(c.iso2)} &middot; ${esc(c.iso3)} &middot; travel region ${esc(c.regionCode)}${c.currency ? ' &middot; ' + esc(c.currency) : ''}</p>
+      <dl>
+        <dt>Airports</dt><dd>${fmt(c.airports.total)}</dd>
+        <dt>With scheduled service</dt><dd>${fmt(c.airports.scheduled)}</dd>
+        <dt>Administrative regions</dt><dd>${fmt(c.adminRegions.length)}</dd>
+      </dl>
+      ${c.busiestAirports.length ? `<h3>Largest airports</h3>
+        ${c.busiestAirports.map((a) => `<button class="hit" data-kind="airport" data-code="${esc(a.code ?? '')}">
+          ${a.code ? `<span class="code">${esc(a.code)}</span>` : ''}
+          <span class="nm">${esc(a.name)}<span>${esc([a.city, a.type?.replace(/_/g, ' ')].filter(Boolean).join(' · '))}</span></span>
+        </button>`).join('')}` : ''}
+      ${c.adminRegions.length ? `<h3>Administrative regions</h3>
+        <p class="where">${c.adminRegions.map((r) => esc(r.name)).join(' · ')}</p>` : ''}
+    </div>`;
+  } catch (e) { out.innerHTML = `${backBtn}<p class="msg">${esc(e.message)}</p>`; }
+}
+
+boot();
+</script>
+</body>
+</html>

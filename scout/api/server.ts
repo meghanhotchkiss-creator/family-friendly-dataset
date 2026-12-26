@@ -8,6 +8,8 @@
 
 import { createServer } from 'node:http';
 import type { IncomingMessage, ServerResponse, Server } from 'node:http';
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { extname, resolve, sep } from 'node:path';
 import type { Result } from '../contracts/index.ts';
 import { nowIso } from '../runtime/clock.ts';
 
@@ -17,6 +19,18 @@ export interface ApiRequest {
   query: Record<string, string>;
   body: unknown;
 }
+
+/** Files the API will serve, and what each is served as. */
+const CONTENT_TYPES: Readonly<Record<string, string>> = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.ico': 'image/x-icon',
+  '.png': 'image/png',
+  '.webmanifest': 'application/manifest+json',
+};
 
 export interface ApiReply {
   status: number;
@@ -64,7 +78,28 @@ async function readBody(req: IncomingMessage): Promise<unknown> {
   }
 }
 
-export function createApi(routes: Route[]): Server {
+export interface ApiOptions {
+  /**
+   * Directory served for GET paths that match no route. Only the extensions in
+   * CONTENT_TYPES are served, and a path that escapes the directory is
+   * refused -- a `..` in a URL must not be able to read the database.
+   */
+  staticDir?: string;
+}
+
+/** Resolve a URL path inside the static directory, or null if it escapes it. */
+function staticPathFor(dir: string, urlPath: string): string | null {
+  const wanted = urlPath === '/' ? '/index.html' : urlPath;
+  const extension = extname(wanted).toLowerCase();
+  if (!CONTENT_TYPES[extension]) return null;
+  const full = resolve(dir, '.' + wanted);
+  const root = resolve(dir);
+  // `startsWith` alone would let /srv/web-private past a /srv/web root.
+  if (full !== root && !full.startsWith(root + sep)) return null;
+  return existsSync(full) && statSync(full).isFile() ? full : null;
+}
+
+export function createApi(routes: Route[], options: ApiOptions = {}): Server {
   return createServer((req: IncomingMessage, res: ServerResponse) => {
     void (async () => {
       const started = Date.now();
@@ -77,9 +112,25 @@ export function createApi(routes: Route[]): Server {
       const route = routes.find((r) => r.method === req.method && r.path === url.pathname);
       let reply: ApiReply;
 
+      // A static file answers before the 404, so the API and the page it
+      // serves live in one process and one port.
+      if (!route && req.method === 'GET' && options.staticDir) {
+        const file = staticPathFor(options.staticDir, url.pathname);
+        if (file) {
+          const body = readFileSync(file);
+          res.writeHead(200, {
+            'content-type': CONTENT_TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream',
+            'x-response-time-ms': String(Date.now() - started),
+            'cache-control': 'no-cache',
+          });
+          res.end(body);
+          return;
+        }
+      }
+
       if (!route) {
         reply =
-          url.pathname === '/'
+          url.pathname === '/' && !options.staticDir
             ? {
                 status: 200,
                 body: {

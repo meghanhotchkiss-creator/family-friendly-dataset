@@ -44,8 +44,8 @@ Every number the platform shows can be explained from its four components.
 npm install
 npm run bootstrap     # migrate + import + normalize + topics + user graph + truth
 npm run scout:demo    # the nine-step proof scenario
-npm test              # 209 tests
-npm run api:serve     # HTTP API on :8787
+npm test              # 218 tests
+npm run api:serve     # HTTP API + the travel-graph browser on :8787
 ```
 
 ## Commands

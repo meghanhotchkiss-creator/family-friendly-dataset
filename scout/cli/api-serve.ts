@@ -16,13 +16,20 @@ import { recordSignal, buildUserGraph } from '../intelligence/user-graph.ts';
 import { listResolutions } from '../intelligence/truth-engine.ts';
 import { collectHealth, healthVerdict } from './radar-health.ts';
 import { getPlace } from '../db/repo-places.ts';
-import { attributionNotice, listRegistered } from '../sourcemesh/registry.ts';
+import { attributionNotice, listRegistered, loadSpecs } from '../sourcemesh/registry.ts';
+import { search, airportDetail, countryDetail, graphStats } from '../travel/search.ts';
 import { err, ok } from '../contracts/index.ts';
 import type { SignalKind, SignalContext } from '../contracts/index.ts';
 import { nowIso } from '../runtime/clock.ts';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const db = openDb();
 const port = Number(process.env.PORT ?? process.argv.find((a) => a.startsWith('--port='))?.slice(7) ?? 8787);
+
+// Registered source id -> display name, so attribution lines can be matched
+// back to the spec that produced them.
+const sourceNames = new Map(listRegistered(db).map((s) => [s.sourceId, s.name]));
 
 const routes: Route[] = [
   {
@@ -123,6 +130,68 @@ const routes: Route[] = [
     },
   },
   {
+    method: 'GET', path: '/api/search',
+    description: 'search airports, cities, administrative regions and countries',
+    handler: (req) => {
+      const q = (req.query.q ?? '').trim();
+      if (!q) {
+        return { status: 400, body: { error: 'invalid_input', message: 'pass ?q= to search' } };
+      }
+      const limit = Math.min(Math.max(Number(req.query.limit ?? 25) || 25, 1), 100);
+      return { status: 200, body: search(db, q, limit) };
+    },
+  },
+  {
+    method: 'GET', path: '/api/airport',
+    description: 'one airport by IATA, ICAO or ident, with runways, frequencies and navaids',
+    handler: (req) => {
+      const code = (req.query.code ?? '').trim();
+      if (!code) {
+        return { status: 400, body: { error: 'invalid_input', message: 'pass ?code= (IATA, ICAO or ident)' } };
+      }
+      const found = airportDetail(db, code);
+      return found
+        ? { status: 200, body: found }
+        : { status: 404, body: { error: 'not_found', message: `no airport matches ${code}` } };
+    },
+  },
+  {
+    method: 'GET', path: '/api/country',
+    description: 'one country with its administrative regions and airport counts',
+    handler: (req) => {
+      const iso = (req.query.iso ?? '').trim();
+      if (!iso) {
+        return { status: 400, body: { error: 'invalid_input', message: 'pass ?iso= (ISO-2 or ISO-3)' } };
+      }
+      const found = countryDetail(db, iso);
+      return found
+        ? { status: 200, body: found }
+        : { status: 404, body: { error: 'not_found', message: `no country matches ${iso}` } };
+    },
+  },
+  {
+    method: 'GET', path: '/api/stats',
+    description: 'what the travel graph currently holds',
+    handler: () => {
+      // The `_demo-*` specs are deliberately broken teaching examples that ship
+      // no data. Crediting one as a source tells a visitor we serve data we do
+      // not, so the public credits list only names specs that really load.
+      const shipped = new Set(loadSpecs().map((spec) => spec.id));
+      const notice = attributionNotice(db);
+      const keep = (lines: string[]): string[] =>
+        lines.filter((line) => [...shipped].some((id) => sourceNames.get(id) !== undefined
+          && line.startsWith(sourceNames.get(id) as string)));
+      return {
+        status: 200,
+        body: {
+          at: nowIso(),
+          counts: graphStats(db),
+          attribution: { required: keep(notice.required), notRedistributable: keep(notice.notRedistributable) },
+        },
+      };
+    },
+  },
+  {
     method: 'GET', path: '/attribution', description: 'the credit every consumer of this data owes, and to whom',
     handler: () => {
       // The licences are not decoration. ODbL and CC BY both require the notice
@@ -144,7 +213,10 @@ const routes: Route[] = [
   },
 ];
 
-const server = createApi(routes);
+// The page and the API it calls are served by one process on one port, so
+// there is no second thing to start and no cross-origin story to get wrong.
+const webDir = join(dirname(fileURLToPath(import.meta.url)), '..', 'web');
+const server = createApi(routes, { staticDir: webDir });
 const bound = await listen(server, port);
 console.log(`scout api listening on http://127.0.0.1:${bound}`);
 console.log(healthSummaryLine(systemHealth(db)));
