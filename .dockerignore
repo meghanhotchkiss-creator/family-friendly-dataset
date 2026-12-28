@@ -1,6 +1,8 @@
 node_modules
 .git
-data/upstream
+data/upstream/*
+!data/upstream/README.md
+!data/upstream/.gitignore
 data/processed/*.db-wal
 data/processed/*.db-shm
 tests

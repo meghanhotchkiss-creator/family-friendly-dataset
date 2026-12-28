@@ -58,6 +58,27 @@ A route is private unless it is explicitly marked public, so a new route added
 later is not published by accident. A test holds that line, and another asserts
 every public route is a GET.
 
+## Publishing with no local toolchain
+
+`Dockerfile.selfbuild` builds the database inside the image, so the whole
+publish runs from a plain `git clone` with no Node, no Python and no Docker on
+the machine you type it from. That makes Azure Cloud Shell enough, and Cloud
+Shell inherits the portal session you are already signed into — no second
+sign-in, no device code, no service principal.
+
+The builder stage ends with `npm run data:validate`, which exits non-zero
+unless the nine test countries each resolve a travel region, their
+administrative regions and admin1 on their airports. A build that lost half the
+world fails instead of publishing.
+
+It is slower and less reproducible than copying a prebuilt database in: it
+takes whatever upstream publishes on the day it runs. That is the right trade
+for a first publish and the wrong one for a release you need to reproduce
+exactly — use the plain `Dockerfile` for that.
+
+`SCOUT_PUBLIC_ONLY=1` is baked into this image, so a deployment cannot forget
+it.
+
 ## Azure Container Apps
 
 Fits the existing `scoutfoxai-rg`, scales to zero between requests, and needs
@@ -70,7 +91,9 @@ ACR=scoutfoxacr                       # must be globally unique
 LOC=eastus
 
 az acr create -g $RG -n $ACR --sku Basic --admin-enabled true
-az acr build -g $RG -r $ACR -t scout:latest .      # builds from this directory
+# Builds in Azure. -f Dockerfile.selfbuild needs no prebuilt database;
+# drop the -f to use the plain Dockerfile, which needs data:seed run first.
+az acr build -g $RG -r $ACR -t scout:latest -f Dockerfile.selfbuild .
 
 az containerapp env create -g $RG -n scout-env -l $LOC
 az containerapp create -g $RG -n scout \
