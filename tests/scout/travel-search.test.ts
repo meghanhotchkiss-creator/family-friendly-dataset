@@ -9,7 +9,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, mkdirSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -19,6 +19,7 @@ import { migrate } from '../../scout/db/migrate.ts';
 import { ensureRegions, upsertCountry, upsertCity, upsertAirport, upsertAdminRegion, upsertRunway } from '../../scout/db/repo-core.ts';
 import { search, airportDetail, countryDetail, graphStats } from '../../scout/travel/search.ts';
 import { createApi, listen } from '../../scout/api/server.ts';
+import type { Route } from '../../scout/api/server.ts';
 
 function graph(): Db {
   const db = openDb(':memory:');
@@ -183,5 +184,32 @@ test('the API serves the page and refuses a path that escapes the web directory'
     assert.equal((await at('/index.php')).status, 404);
   } finally {
     server.close();
+  }
+});
+
+test('a route is private unless it says otherwise', async () => {
+  const { publicRoutes } = await import('../../scout/api/server.ts');
+  const handler = () => ({ status: 200, body: null });
+  const routes: Route[] = [
+    { visibility: 'public', method: 'GET', path: '/api/search', description: 'd', handler },
+    { method: 'GET', path: '/api/command-center', description: 'd', handler },
+    { method: 'POST', path: '/signal', description: 'd', handler },
+  ];
+  const open = publicRoutes(routes).map((r) => r.path);
+
+  // The operational endpoints report quarantine counts and unbuilt roadmap
+  // items, and /signal writes. Neither should reach the internet because
+  // someone forgot to mark them.
+  assert.deepEqual(open, ['/api/search']);
+});
+
+test('every route the CLI serves publicly is one that only reads', async () => {
+  // A public POST on a published read-only graph would let anyone write to it.
+  const source = readFileSync(new URL('../../scout/cli/api-serve.ts', import.meta.url), 'utf8');
+  const publicBlocks = source.split("visibility: 'public'").slice(1);
+  assert.ok(publicBlocks.length >= 4, `expected several public routes, found ${publicBlocks.length}`);
+  for (const block of publicBlocks) {
+    const method = /method:\s*'(\w+)'/.exec(block)?.[1];
+    assert.equal(method, 'GET', `a public route declares ${method}, which is not read-only`);
   }
 });

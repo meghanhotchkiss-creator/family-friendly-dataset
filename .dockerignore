@@ -1,0 +1,15 @@
+node_modules
+.git
+data/upstream
+data/processed/*.db-wal
+data/processed/*.db-shm
+tests
+docs
+api
+bots
+widgets
+mobile
+dashboard
+beta
+AutomationBot
+Uberliketasks

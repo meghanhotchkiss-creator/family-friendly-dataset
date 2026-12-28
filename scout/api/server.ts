@@ -40,7 +40,19 @@ export interface ApiReply {
 
 export type ApiHandler = (req: ApiRequest) => ApiReply | Promise<ApiReply>;
 
+/**
+ * Who a route is for.
+ *
+ * `internal` is the default, so a route is private unless someone decided
+ * otherwise. The operational endpoints report quarantine counts, which sources
+ * are unconnected and which parts of the roadmap are unbuilt; that is useful
+ * to an operator and nobody else, and defaulting to public would have shipped
+ * it to the internet the first time this was deployed.
+ */
+export type Visibility = 'public' | 'internal';
+
 export interface Route {
+  visibility?: Visibility;
   method: 'GET' | 'POST';
   path: string;
   handler: ApiHandler;
@@ -97,6 +109,15 @@ function staticPathFor(dir: string, urlPath: string): string | null {
   // `startsWith` alone would let /srv/web-private past a /srv/web root.
   if (full !== root && !full.startsWith(root + sep)) return null;
   return existsSync(full) && statSync(full).isFile() ? full : null;
+}
+
+/**
+ * The routes safe to serve to anyone. A route with no `visibility` is internal,
+ * so forgetting to classify a new route keeps it private rather than
+ * publishing it by accident.
+ */
+export function publicRoutes(routes: Route[]): Route[] {
+  return routes.filter((r) => r.visibility === 'public');
 }
 
 export function createApi(routes: Route[], options: ApiOptions = {}): Server {

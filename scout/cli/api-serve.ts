@@ -7,7 +7,7 @@
  */
 
 import { openDb } from '../db/index.ts';
-import { createApi, listen, replyFromResult, type Route } from '../api/server.ts';
+import { createApi, listen, publicRoutes, replyFromResult, type Route } from '../api/server.ts';
 import { systemHealth, healthSummaryLine, isHealthy } from '../api/health.ts';
 import { commandCenter } from '../api/command-center.ts';
 import { recommend } from '../intelligence/scoring.ts';
@@ -130,7 +130,7 @@ const routes: Route[] = [
     },
   },
   {
-    method: 'GET', path: '/api/search',
+    visibility: 'public', method: 'GET', path: '/api/search',
     description: 'search airports, cities, administrative regions and countries',
     handler: (req) => {
       const q = (req.query.q ?? '').trim();
@@ -142,7 +142,7 @@ const routes: Route[] = [
     },
   },
   {
-    method: 'GET', path: '/api/airport',
+    visibility: 'public', method: 'GET', path: '/api/airport',
     description: 'one airport by IATA, ICAO or ident, with runways, frequencies and navaids',
     handler: (req) => {
       const code = (req.query.code ?? '').trim();
@@ -156,7 +156,7 @@ const routes: Route[] = [
     },
   },
   {
-    method: 'GET', path: '/api/country',
+    visibility: 'public', method: 'GET', path: '/api/country',
     description: 'one country with its administrative regions and airport counts',
     handler: (req) => {
       const iso = (req.query.iso ?? '').trim();
@@ -170,7 +170,7 @@ const routes: Route[] = [
     },
   },
   {
-    method: 'GET', path: '/api/stats',
+    visibility: 'public', method: 'GET', path: '/api/stats',
     description: 'what the travel graph currently holds',
     handler: () => {
       // The `_demo-*` specs are deliberately broken teaching examples that ship
@@ -192,7 +192,7 @@ const routes: Route[] = [
     },
   },
   {
-    method: 'GET', path: '/attribution', description: 'the credit every consumer of this data owes, and to whom',
+    visibility: 'public', method: 'GET', path: '/attribution', description: 'the credit every consumer of this data owes, and to whom',
     handler: () => {
       // The licences are not decoration. ODbL and CC BY both require the notice
       // to travel with the data, and until now it existed only in a CLI command
@@ -216,8 +216,32 @@ const routes: Route[] = [
 // The page and the API it calls are served by one process on one port, so
 // there is no second thing to start and no cross-origin story to get wrong.
 const webDir = join(dirname(fileURLToPath(import.meta.url)), '..', 'web');
-const server = createApi(routes, { staticDir: webDir });
+
+/**
+ * SCOUT_PUBLIC_ONLY drops every route that is not marked public, for a
+ * deployment anyone can reach. What remains is the travel graph, the
+ * attribution the licences require, and a liveness check thin enough to be
+ * worth serving to the world -- the full health payload names providers and
+ * open incidents, so it stays behind the flag.
+ */
+const publicOnly = ['1', 'true', 'yes'].includes((process.env.SCOUT_PUBLIC_ONLY ?? '').toLowerCase());
+const served: Route[] = publicOnly
+  ? [
+      ...publicRoutes(routes),
+      {
+        visibility: 'public', method: 'GET', path: '/health',
+        description: 'liveness only',
+        handler: () => {
+          const health = systemHealth(db);
+          return { status: isHealthy(health) ? 200 : 503, body: { status: health.status } };
+        },
+      },
+    ]
+  : routes;
+
+const server = createApi(served, { staticDir: webDir });
 const bound = await listen(server, port);
 console.log(`scout api listening on http://127.0.0.1:${bound}`);
 console.log(healthSummaryLine(systemHealth(db)));
-for (const route of routes) console.log(`  ${route.method.padEnd(4)} ${route.path.padEnd(18)} ${route.description}`);
+console.log(publicOnly ? '  SCOUT_PUBLIC_ONLY: serving the public routes only' : '  serving all routes, including operational ones');
+for (const route of served) console.log(`  ${route.method.padEnd(4)} ${route.path.padEnd(18)} ${route.description}`);
